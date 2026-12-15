@@ -10,6 +10,8 @@
 <meta name="description" content="Une météo sans fioritures : il fait plus chaud ou plus froid qu'hier ?">
 <title>meteo.exe</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230c0c0c'/%3E%3Cpath d='M14 20l12 12-12 12' stroke='%23f2f2f2' stroke-width='5' fill='none' stroke-linecap='square'/%3E%3Cpath d='M32 44h18' stroke='%23f2f2f2' stroke-width='5'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/cascadia-mono@5/400.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/cascadia-mono@5/700.css">
@@ -26,12 +28,14 @@
     --ui:"Segoe UI Variable","Segoe UI",system-ui,-apple-system,sans-serif;
   }
   *{box-sizing:border-box}
-  html,body{height:100%;margin:0;background:var(--bg);color:var(--fg)}
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);-webkit-text-size-adjust:100%;
+            overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
+  button{touch-action:manipulation}
   body{font:15px/1.6 var(--mono);-webkit-font-smoothing:antialiased;text-rendering:geometricPrecision;
        font-variant-numeric:tabular-nums;font-feature-settings:'calt' 0;overflow:hidden}
   ::selection{background:var(--hi);color:var(--bg)}
 
-  .win{display:flex;flex-direction:column;height:100dvh;max-width:960px;margin:0 auto;
+  .win{display:flex;flex-direction:column;height:var(--app-h,100dvh);max-width:960px;margin:0 auto;
        border-left:1px solid var(--line);border-right:1px solid var(--line)}
 
   /* ---------- barre de titre façon Windows Terminal ---------- */
@@ -79,6 +83,7 @@
   .track{position:relative;display:block;height:2px;background:#2e2e2e}
   .track i{position:absolute;top:-1px;height:4px;background:var(--hi)}
   .prog{display:inline-block;width:16ch;vertical-align:middle;margin-right:1ch}
+  .help{grid-template-columns:13ch 1fr;align-items:start;padding-left:2ch}
   .rule{width:min(100%,34ch);height:1px;background:var(--line);margin:.8em 0}
   .ic{display:inline-flex;width:1.2em;height:1.2em}
   .ic svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.15;stroke-linecap:round;stroke-linejoin:round}
@@ -102,12 +107,28 @@
                padding:6px 10px;border:1px solid #333;border-radius:4px}
   .keys button:hover,.keys button:focus-visible{border-color:var(--fg);color:var(--hi)}
   .keys button:active{background:var(--hi);color:var(--bg)}
+  .keys button[aria-current="true"]{border-color:var(--hi);color:var(--hi)}
+  .keys .kb{display:none}
+  .link{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;text-decoration-color:var(--dim)}
+  .offline{display:inline-block;margin-top:2px;padding:0 6px;box-shadow:inset 0 0 0 1px var(--dim);color:var(--dim)}
 
   @media (max-width:560px){
     body{font-size:14px}
     .ctl{display:none}
-    .term{padding:12px 12px 20px}
+    .term{padding:12px 14px 20px}
     .win{border:0}
+  }
+  /* ---------- téléphone ---------- */
+  @media (pointer:coarse) and (max-width:700px){
+    .term{cursor:default;-webkit-user-select:none;user-select:none;touch-action:pan-y}
+    .verdict{font-size:clamp(34px,11vw,52px);padding:4px 12px;margin:10px 0 8px}
+    .keys{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;overflow:visible;
+          padding:8px 10px calc(10px + env(safe-area-inset-bottom))}
+    .keys button{text-align:center;padding:0;height:44px;line-height:44px;font-size:14px;border-radius:6px}
+    .keys .more{display:none}
+    .keys .kb{display:block}
+    .bar .newtab{padding:0 14px}
+    .tab .x{padding:6px 8px}
   }
   @media (prefers-reduced-motion:reduce){ .cur{animation:none} }
 </style>
@@ -140,11 +161,12 @@
   <nav class="keys" aria-label="Commandes rapides">
     <button data-cmd="hier">hier</button>
     <button data-cmd="demain">demain</button>
-    <button data-cmd="semaine">semaine</button>
-    <button data-fill="ville ">ville…</button>
-    <button data-cmd="ici">ici</button>
-    <button data-cmd="unite">°C/°F</button>
-    <button data-cmd="aide">aide</button>
+    <button data-cmd="semaine">7 jours</button>
+    <button data-fill="ville ">ville</button>
+    <button class="more" data-cmd="ici">ici</button>
+    <button class="more" data-cmd="unite">°C/°F</button>
+    <button class="more" data-cmd="aide">aide</button>
+    <button class="kb" data-kb aria-label="Clavier">&gt;_</button>
   </nav>
 </div>
 
@@ -157,12 +179,15 @@
   const out = $('out'), term = $('term'), input = $('cmd'), typed = $('typed'),
         promptEl = $('prompt'), pathEl = $('path');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const phoneMQ = matchMedia('(pointer: coarse) and (max-width: 700px)');
+  const phone = () => phoneMQ.matches;
+  const buzz = () => { try{ navigator.vibrate && navigator.vibrate(6); }catch{} };
   const store = {
     get(k, d){ try{ const v = localStorage.getItem('meteo.'+k); return v == null ? d : JSON.parse(v); }catch{ return d; } },
     set(k, v){ try{ localStorage.setItem('meteo.'+k, JSON.stringify(v)); }catch{} }
   };
   const S = { place: store.get('place', null), data: null, fetchedAt: 0,
-              unit: store.get('unit', 'c'), hist: store.get('hist', []), hi: -1, busy: false };
+              unit: store.get('unit', 'c'), hist: store.get('hist', []), hi: -1, busy: false, view: 'hier', offline: false };
 
   const sleep = ms => new Promise(r => setTimeout(r, reduce ? 0 : ms));
 
@@ -213,6 +238,7 @@
   }
   function submit(){
     const raw = input.value.trim(); input.value = ''; renderTyped();
+    if (phone()) input.blur();
     ln(pathEl.textContent, [raw, 'hi']);
     if (!raw) return;
     S.hist = [raw, ...S.hist.filter(h => h !== raw)].slice(0, 30); S.hi = -1; store.set('hist', S.hist);
@@ -233,16 +259,49 @@
       else if (m.length > 1 && input.value){ ln(pathEl.textContent, [input.value, 'hi']); ln([m.join('  '), 'dim']); }
     }
   });
-  term.addEventListener('click', () => { if (!getSelection().toString()) input.focus({ preventScroll: true }); });
-  document.querySelectorAll('[data-cmd]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); auto(b.dataset.cmd); }));
+  // sur ordinateur : un clic dans la console donne le focus ; sur téléphone on n'ouvre pas le clavier
+  term.addEventListener('click', e => {
+    const r = e.target.closest('[data-run]');
+    if (r){ buzz(); return auto(r.dataset.run); }
+    if (!phone() && !getSelection().toString()) input.focus({ preventScroll: true });
+  });
+  document.querySelectorAll('[data-cmd]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); buzz(); auto(b.dataset.cmd); }));
   document.querySelectorAll('[data-fill]').forEach(b => b.addEventListener('click', e => {
-    e.stopPropagation(); if (S.busy) return; input.value = b.dataset.fill; input.focus(); input.setSelectionRange(99, 99); renderTyped();
+    e.stopPropagation(); buzz(); if (S.busy || S.typing) return;
+    input.value = b.dataset.fill; input.focus(); input.setSelectionRange(99, 99); renderTyped(); scroll();
   }));
+  document.querySelector('[data-kb]').addEventListener('click', e => {
+    e.stopPropagation(); buzz();
+    if (document.activeElement === input) input.blur(); else { input.focus(); scroll(); }
+  });
+
+  // glisser ← → pour passer d'une vue à l'autre
+  const VIEWS = ['hier', 'demain', 'semaine'];
+  let t0 = null;
+  term.addEventListener('touchstart', e => { const t = e.touches[0]; t0 = { x: t.clientX, y: t.clientY, at: Date.now() }; }, { passive: true });
+  term.addEventListener('touchend', e => {
+    if (!t0) return; const t = e.changedTouches[0], dx = t.clientX - t0.x, dy = t.clientY - t0.y; const fast = Date.now() - t0.at < 600; t0 = null;
+    if (!fast || Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    const i = VIEWS.indexOf(S.view), j = Math.max(0, Math.min(VIEWS.length - 1, (i < 0 ? 0 : i) + (dx < 0 ? 1 : -1)));
+    if (j !== i){ buzz(); auto(VIEWS[j]); }
+  }, { passive: true });
+
+  // hauteur réelle de l'écran (clavier iOS / barre d'adresse)
+  const vv = window.visualViewport;
+  const fit = () => { document.documentElement.style.setProperty('--app-h', (vv ? vv.height : innerHeight) + 'px'); window.scrollTo(0, 0); scroll(); };
+  if (vv){ vv.addEventListener('resize', fit); vv.addEventListener('scroll', () => window.scrollTo(0, 0)); }
+  addEventListener('orientationchange', () => setTimeout(fit, 300)); fit();
+
+  // retour dans l'app : on rafraîchit si les données ont plus de 15 min
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && S.place && Date.now() - S.fetchedAt > 15 * 60 * 1000 && !S.busy && !S.typing) auto(S.view);
+  });
 
   // ------------------------------------------------------------------ réseau
   async function getJSON(url){
     const r = await fetch(url);
     if (!r.ok) throw new Error('HTTP ' + r.status);
+    if (url.includes('api.open-meteo.com')) S.offline = !!r.headers.get('x-meteo-cache');
     return r.json();
   }
   // barre de progression façon console pendant une promesse
@@ -373,6 +432,7 @@
   const fdate = (iso, o) => new Date(iso + 'T12:00').toLocaleDateString('fr-FR', o).replace(/\./g, '');
 
   // ------------------------------------------------------------------ vues
+  const offlineTag = () => { if (S.offline) ln(['hors ligne · dernières données connues', 'offline']); };
   async function compare(targetIdx, refIdx){
     const d = await ensureData();
     const a = day(d, targetIdx), b = day(d, refIdx);
@@ -386,6 +446,7 @@
     br();
     ln([S.place.name, 'hi b'], [S.place.country ? '  ' + S.place.country : '', 'dim']);
     ln([fdate(a.date, { weekday: 'long', day: 'numeric', month: 'long' }) + ' · ' + label(a.code), 'dim']);
+    offlineTag();
     br(); await sleep(80);
     ln(intro); await sleep(120);
     const vd = document.createElement('span'); vd.className = 'verdict' + (v === 'same' ? ' same' : ''); vd.textContent = word;
@@ -412,6 +473,7 @@
     const pct = t => (t - lo) / Math.max(1, hi - lo) * 100;
     br();
     ln([S.place.name, 'hi b'], ['  · 7 jours', 'dim']);
+    offlineTag();
     rule();
     for (const i of idx){
       const mn = d.daily.temperature_2m_min[i], mx = d.daily.temperature_2m_max[i];
@@ -466,8 +528,13 @@
     },
     async aide(){
       br(); ln(['meteo.exe', 'hi b'], ['  — plus chaud ou plus froid qu’hier ?', 'dim']); br();
-      for (const [c, d] of HELP){ ln('  ' , [c.padEnd(14), 'hi'], [d, 'dim']); await sleep(15); }
-      br(); ln(['↑ ↓ historique · Tab complète', 'dim']); br();
+      for (const [c, d] of HELP){
+        const w = c.split(' ')[0], k = document.createElement('span');
+        k.className = 'hi' + (c.includes('<') ? '' : ' link'); k.textContent = c;
+        if (!c.includes('<')) k.dataset.run = w;
+        row('help', [[k, ''], [d, 'dim']]); await sleep(15);
+      }
+      br(); ln([phone() ? 'Touche une commande · glisse ← → pour changer de vue' : '↑ ↓ historique · Tab complète', 'dim']); br();
     },
     async dir(){
       const now = new Date(), dt = now.toLocaleDateString('fr-FR') + '  ' + now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
@@ -492,8 +559,15 @@
     const fn = CMDS[name];
     if (!fn){
       ln([`${w} : le terme « ${w} » n'est pas reconnu comme nom de commande.`, 'hi']);
-      ln(['Tape  aide  pour voir ce que je sais faire.', 'dim']);
+      const a = document.createElement('span'); a.className = 'hi link'; a.textContent = 'aide'; a.dataset.run = 'aide';
+      ln(['Tape ', 'dim'], a, [' pour voir ce que je sais faire.', 'dim']);
       return;
+    }
+    if (VIEWS.includes(name)) S.view = name;
+    if (['ville', 'ici'].includes(name)) S.view = 'hier';
+    document.querySelectorAll('.keys [data-cmd]').forEach(b => b.setAttribute('aria-current', String(b.dataset.cmd === S.view)));
+    if (phone() && [...VIEWS, 'ville', 'ici', 'aide', 'dir'].includes(name) && (name !== 'ville' || rest.length)){
+      out.textContent = ''; ln(pathEl.textContent, [raw, 'hi']);
     }
     lock(true);
     try{ await fn(rest.join(' ').trim()); }
@@ -518,6 +592,7 @@
     }
   }
   boot();
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 </script>
 </body>

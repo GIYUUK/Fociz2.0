@@ -127,6 +127,12 @@ Mini-site météo minimaliste façon terminal Windows : un seul fichier
 `meteo/index.html`, aucune dépendance, aucune clé API. Il répond à une seule
 question : fait-il plus chaud ou plus froid qu'hier (ou demain qu'aujourd'hui) ?
 
+Sur téléphone c'est une vraie petite app : « Partager → Sur l'écran d'accueil »
+(iPhone) ou « Installer l'application » (Android). Plein écran, icône, et elle
+s'ouvre même hors ligne avec les dernières données connues (`sw.js`). Chaque vue
+a son écran, on glisse ← → entre hier / demain / 7 jours, et le clavier ne
+s'ouvre que via le bouton `>_` ou `ville`. Il faut héberger tout le dossier `meteo/`.
+
 Données : [Open-Meteo](https://open-meteo.com) (prévisions + recherche de ville),
 nom de la position via BigDataCloud. Il suffit d'héberger le fichier n'importe
 où (Netlify, GitHub Pages…) ; la géolocalisation demande du HTTPS.
