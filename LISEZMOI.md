@@ -120,3 +120,16 @@ personnelle de mineur — en France le RGPD demande l'accord d'un parent pour
 les moins de 15 ans. Rien d'automatisé ici pour ça ; à garder en tête si le
 site sort du cercle familial/amical.
 polo
+
+## meteo.exe (dossier `meteo/`)
+
+Mini-site météo minimaliste façon terminal Windows : un seul fichier
+`meteo/index.html`, aucune dépendance, aucune clé API. Il répond à une seule
+question : fait-il plus chaud ou plus froid qu'hier (ou demain qu'aujourd'hui) ?
+
+Données : [Open-Meteo](https://open-meteo.com) (prévisions + recherche de ville),
+nom de la position via BigDataCloud. Il suffit d'héberger le fichier n'importe
+où (Netlify, GitHub Pages…) ; la géolocalisation demande du HTTPS.
+
+Commandes : `hier`, `demain`, `semaine`, `ville <nom>` (ou `cd <nom>`), `ici`,
+`unite c|f`, `cls`, `dir`, `aide`. Flèches ↑/↓ pour l'historique, Tab pour compléter.

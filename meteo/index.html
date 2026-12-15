@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c0c0c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="meteo.exe">
+<meta name="description" content="Une météo sans fioritures : il fait plus chaud ou plus froid qu'hier ?">
+<title>meteo.exe</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230c0c0c'/%3E%3Cpath d='M14 20l12 12-12 12' stroke='%23f2f2f2' stroke-width='5' fill='none' stroke-linecap='square'/%3E%3Cpath d='M32 44h18' stroke='%23f2f2f2' stroke-width='5'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/cascadia-mono@5/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/cascadia-mono@5/700.css">
+<style>
+  :root{
+    --bg:#0c0c0c;        /* fond console */
+    --chrome:#1c1c1c;    /* barre d'onglets */
+    --tab:#0c0c0c;
+    --line:#2b2b2b;
+    --dim:#6e6e6e;       /* gris foncé */
+    --fg:#cccccc;        /* gris clair */
+    --hi:#f2f2f2;        /* blanc */
+    --mono:"Cascadia Mono","Cascadia Code",Consolas,"Lucida Console",ui-monospace,Menlo,monospace;
+    --ui:"Segoe UI Variable","Segoe UI",system-ui,-apple-system,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--fg)}
+  body{font:15px/1.55 var(--mono);-webkit-font-smoothing:antialiased;overflow:hidden}
+  ::selection{background:var(--hi);color:var(--bg)}
+
+  .win{display:flex;flex-direction:column;height:100dvh;max-width:960px;margin:0 auto;
+       border-left:1px solid var(--line);border-right:1px solid var(--line)}
+
+  /* ---------- barre de titre façon Windows Terminal ---------- */
+  .bar{display:flex;align-items:flex-end;height:calc(42px + env(safe-area-inset-top));
+       padding-top:env(safe-area-inset-top);background:var(--chrome);font-family:var(--ui);
+       font-size:12.5px;user-select:none;-webkit-user-select:none;flex:none}
+  .tab{display:flex;align-items:center;gap:10px;height:34px;margin-left:8px;padding:0 10px 0 12px;
+       background:var(--tab);color:var(--hi);border-radius:8px 8px 0 0;min-width:0;max-width:260px}
+  .tab .ico{font:700 11px var(--mono);color:var(--hi);letter-spacing:-1px}
+  .tab .ttl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tab .x{color:var(--dim);padding:2px 4px;border-radius:4px}
+  .bar button{all:unset;cursor:pointer}
+  .bar .newtab{height:34px;display:grid;place-items:center;padding:0 10px;color:var(--fg);font-size:16px}
+  .bar .newtab span{font-size:10px;margin-left:6px;opacity:.7}
+  .bar .grow{flex:1;align-self:stretch}
+  .ctl{display:flex;align-self:stretch}
+  .ctl button{width:46px;display:grid;place-items:center;color:var(--fg);font-size:13px}
+  .ctl button:hover{background:#2d2d2d}
+  .ctl button.close:hover{background:#c42b1c;color:#fff}
+  .newtab:hover,.tab .x:hover{background:#2d2d2d}
+
+  /* ---------- console ---------- */
+  .term{flex:1;overflow-y:auto;padding:14px 16px 24px;cursor:text;overscroll-behavior:contain;
+        scrollbar-width:thin;scrollbar-color:#3a3a3a transparent}
+  .ln{white-space:pre-wrap;word-break:break-word;min-height:1.55em}
+  .dim{color:var(--dim)}
+  .hi{color:var(--hi)}
+  .b{font-weight:700}
+  .u{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--dim)}
+  .inv{background:var(--hi);color:var(--bg)}
+  .verdict{display:inline-block;margin:6px 0 4px;padding:2px 10px;font-size:clamp(26px,8vw,44px);
+           line-height:1.15;font-weight:700;letter-spacing:.02em;background:var(--hi);color:var(--bg)}
+  .verdict.same{background:transparent;color:var(--hi);outline:2px solid var(--hi);outline-offset:-2px}
+  .bar-fill{color:var(--hi)}
+  .bar-empty{color:#3a3a3a}
+
+  .prompt{display:flex;white-space:pre;position:relative}
+  .prompt .path{color:var(--fg)}
+  .prompt .typed{color:var(--hi);white-space:pre-wrap;word-break:break-all}
+  .cur{background:var(--fg);color:var(--bg);animation:blink 1.06s steps(1) infinite}
+  .prompt.off{display:none}
+  @keyframes blink{50%{background:transparent;color:inherit}}
+  #cmd{position:absolute;inset:0;opacity:0;font-size:16px;border:0;padding:0;background:transparent;
+       color:transparent;caret-color:transparent;width:100%}
+
+  /* ---------- raccourcis (mobile surtout) ---------- */
+  .keys{flex:none;display:flex;gap:6px;overflow-x:auto;padding:8px 12px calc(8px + env(safe-area-inset-bottom));
+        border-top:1px solid var(--line);background:var(--bg);scrollbar-width:none}
+  .keys::-webkit-scrollbar{display:none}
+  .keys button{all:unset;cursor:pointer;flex:none;font:13px var(--mono);color:var(--fg);
+               padding:6px 10px;border:1px solid #333;border-radius:4px}
+  .keys button:hover,.keys button:focus-visible{border-color:var(--fg);color:var(--hi)}
+  .keys button:active{background:var(--hi);color:var(--bg)}
+
+  @media (max-width:560px){
+    body{font-size:13.5px}
+    .ctl{display:none}
+    .term{padding:12px 12px 20px}
+    .win{border:0}
+  }
+  @media (prefers-reduced-motion:reduce){ .cur{animation:none} }
+</style>
+</head>
+<body>
+<div class="win">
+  <header class="bar">
+    <div class="tab" title="meteo.exe">
+      <span class="ico">&gt;_</span><span class="ttl" id="tabTitle">meteo.exe</span>
+      <button class="x" data-cmd="cls" aria-label="Effacer">✕</button>
+    </div>
+    <button class="newtab" data-cmd="aide" aria-label="Aide">+<span>⌄</span></button>
+    <div class="grow"></div>
+    <div class="ctl" aria-hidden="true">
+      <button tabindex="-1" data-cmd="cls">─</button>
+      <button tabindex="-1" data-cmd="semaine">☐</button>
+      <button tabindex="-1" class="close" data-cmd="exit">✕</button>
+    </div>
+  </header>
+
+  <main class="term" id="term" aria-live="polite">
+    <div id="out"></div>
+    <label class="prompt" id="prompt">
+      <span class="path" id="path">PS C:\meteo&gt; </span><span class="typed" id="typed"></span>
+      <input id="cmd" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+             enterkeyhint="go" aria-label="Commande">
+    </label>
+  </main>
+
+  <nav class="keys" aria-label="Commandes rapides">
+    <button data-cmd="hier">hier</button>
+    <button data-cmd="demain">demain</button>
+    <button data-cmd="semaine">semaine</button>
+    <button data-fill="ville ">ville…</button>
+    <button data-cmd="ici">ici</button>
+    <button data-cmd="unite">°C/°F</button>
+    <button data-cmd="aide">aide</button>
+  </nav>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ------------------------------------------------------------------ état
+  const $ = id => document.getElementById(id);
+  const out = $('out'), term = $('term'), input = $('cmd'), typed = $('typed'),
+        promptEl = $('prompt'), pathEl = $('path');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const store = {
+    get(k, d){ try{ const v = localStorage.getItem('meteo.'+k); return v == null ? d : JSON.parse(v); }catch{ return d; } },
+    set(k, v){ try{ localStorage.setItem('meteo.'+k, JSON.stringify(v)); }catch{} }
+  };
+  const S = { place: store.get('place', null), data: null, fetchedAt: 0,
+              unit: store.get('unit', 'c'), hist: store.get('hist', []), hi: -1, busy: false };
+
+  const sleep = ms => new Promise(r => setTimeout(r, reduce ? 0 : ms));
+
+  // ------------------------------------------------------------------ sortie
+  // ln('texte') ou ln(['texte', 'classe'], 'suite', ...)
+  function ln(...parts){
+    const d = document.createElement('div'); d.className = 'ln';
+    for (const p of parts){
+      if (p == null) continue;
+      if (typeof p === 'string'){ d.append(p); continue; }
+      if (p instanceof Node){ d.append(p); continue; }
+      const s = document.createElement('span'); s.className = p[1]; s.textContent = p[0]; d.append(s);
+    }
+    out.append(d); scroll(); return d;
+  }
+  const br = () => ln('');
+  const scroll = () => { term.scrollTop = term.scrollHeight; };
+  const err = msg => ln(['✖ ', 'hi b'], msg);
+
+  // ------------------------------------------------------------------ prompt
+  const slug = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+                     .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 18);
+  function setPath(){
+    pathEl.textContent = 'PS C:\\meteo' + (S.place ? '\\' + slug(S.place.name) : '') + '> ';
+    $('tabTitle').textContent = S.place ? 'meteo — ' + S.place.name : 'meteo.exe';
+    document.title = S.place ? S.place.name + ' · meteo.exe' : 'meteo.exe';
+  }
+  function renderTyped(){
+    const v = input.value, i = input.selectionStart ?? v.length;
+    typed.textContent = '';
+    const c = document.createElement('span'); c.className = 'cur'; c.textContent = v[i] || ' ';
+    typed.append(v.slice(0, i), c, v.slice(i + 1));
+  }
+  ['input', 'keyup', 'click', 'focus'].forEach(e => input.addEventListener(e, renderTyped));
+  document.addEventListener('selectionchange', () => { if (document.activeElement === input) renderTyped(); });
+
+  function lock(on){ S.busy = on; promptEl.classList.toggle('off', on); if (!on){ renderTyped(); scroll(); } }
+
+  // tape une commande "à la main" puis l'exécute
+  async function auto(cmd){
+    if (S.busy) return;
+    input.value = '';
+    for (const ch of cmd){ input.value += ch; renderTyped(); await sleep(28 + Math.random() * 40); }
+    await sleep(120);
+    submit();
+  }
+  function submit(){
+    const raw = input.value.trim(); input.value = ''; renderTyped();
+    ln(pathEl.textContent, [raw, 'hi']);
+    if (!raw) return;
+    S.hist = [raw, ...S.hist.filter(h => h !== raw)].slice(0, 30); S.hi = -1; store.set('hist', S.hist);
+    run(raw);
+  }
+
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter'){ e.preventDefault(); if (!S.busy) submit(); }
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown'){
+      e.preventDefault();
+      S.hi = Math.max(-1, Math.min(S.hist.length - 1, S.hi + (e.key === 'ArrowUp' ? 1 : -1)));
+      input.value = S.hi < 0 ? '' : S.hist[S.hi]; input.setSelectionRange(input.value.length, input.value.length); renderTyped();
+    } else if (e.key === 'l' && e.ctrlKey){ e.preventDefault(); out.textContent = ''; }
+    else if (e.key === 'Tab'){
+      e.preventDefault();
+      const m = Object.keys(CMDS).filter(k => k.startsWith(input.value.toLowerCase()));
+      if (m.length === 1){ input.value = m[0] + ' '; renderTyped(); }
+      else if (m.length > 1 && input.value){ ln(pathEl.textContent, [input.value, 'hi']); ln([m.join('  '), 'dim']); }
+    }
+  });
+  term.addEventListener('click', () => { if (!getSelection().toString()) input.focus({ preventScroll: true }); });
+  document.querySelectorAll('[data-cmd]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); auto(b.dataset.cmd); }));
+  document.querySelectorAll('[data-fill]').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation(); if (S.busy) return; input.value = b.dataset.fill; input.focus(); input.setSelectionRange(99, 99); renderTyped();
+  }));
+
+  // ------------------------------------------------------------------ réseau
+  async function getJSON(url){
+    const r = await fetch(url);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }
+  // barre de progression façon console pendant une promesse
+  async function progress(label, promise){
+    const row = ln([label.padEnd(14), 'dim']);
+    const bar = document.createElement('span'); row.append(bar);
+    let p = 0, done = false, res, fail;
+    promise.then(v => { done = true; res = v; }, e => { done = true; fail = e; });
+    const W = 16;
+    const draw = () => {
+      const n = Math.round(p / 100 * W);
+      bar.innerHTML = '';
+      const f = document.createElement('span'); f.className = 'bar-fill'; f.textContent = '█'.repeat(n);
+      const e = document.createElement('span'); e.className = 'bar-empty'; e.textContent = '░'.repeat(W - n);
+      bar.append('[', f, e, '] ' + String(Math.round(p)).padStart(3) + '%');
+    };
+    while (!done || p < 100){
+      p = done ? Math.min(100, p + 25) : Math.min(92, p + Math.max(1, (92 - p) * 0.12));
+      draw(); await sleep(45);
+      if (reduce && done) break;
+    }
+    if (fail){ bar.append('  ', Object.assign(document.createElement('span'), { className: 'hi', textContent: 'ÉCHEC' })); throw fail; }
+    p = 100; draw();
+    return res;
+  }
+
+  function geoloc(){
+    return new Promise((ok, ko) => {
+      if (!navigator.geolocation) return ko(new Error('géolocalisation indisponible sur cet appareil'));
+      navigator.geolocation.getCurrentPosition(
+        p => ok(p.coords),
+        e => ko(new Error(e.code === 1 ? 'accès à la position refusé' : 'position introuvable')),
+        { timeout: 12000, maximumAge: 10 * 60 * 1000 });
+    });
+  }
+  async function reverse(lat, lon){
+    try{
+      const d = await getJSON(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=fr`);
+      return { name: d.city || d.locality || d.principalSubdivision || 'Ici', country: d.countryName || '' };
+    }catch{ return { name: 'Ici', country: '' }; }
+  }
+  async function geocode(q){
+    const d = await getJSON(`https://geocoding-api.open-meteo.com/v1/search?count=1&language=fr&format=json&name=${encodeURIComponent(q)}`);
+    const r = d.results && d.results[0];
+    if (!r) throw new Error(`ville introuvable : « ${q} »`);
+    return { name: r.name, country: r.country || '', lat: r.latitude, lon: r.longitude };
+  }
+  async function forecast(p){
+    const u = `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}` +
+      `&hourly=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,weather_code` +
+      `&past_days=1&forecast_days=7&timezone=auto`;
+    return getJSON(u);
+  }
+  async function ensureData(force){
+    if (!S.place) throw new Error('aucune ville. Tape  ville <nom>  ou  ici');
+    if (!force && S.data && Date.now() - S.fetchedAt < 15 * 60 * 1000) return S.data;
+    S.data = await progress('météo', forecast(S.place));
+    S.fetchedAt = Date.now();
+    return S.data;
+  }
+
+  // ------------------------------------------------------------------ calculs
+  // codes WMO → pictogramme texte (U+FE0E = forcer le rendu texte, pas emoji)
+  function glyph(c){
+    if (c === 0) return '☼';
+    if (c <= 2) return '◐';
+    if (c === 3) return '☁\uFE0E';
+    if (c <= 48) return '≡';
+    if (c <= 57) return '∴';
+    if (c <= 67 || (c >= 80 && c <= 82)) return '☂\uFE0E';
+    if (c <= 77 || c === 85 || c === 86) return '❄\uFE0E';
+    return 'ϟ';
+  }
+  function label(c){
+    if (c === 0) return 'dégagé';
+    if (c <= 2) return 'éclaircies';
+    if (c === 3) return 'couvert';
+    if (c <= 48) return 'brouillard';
+    if (c <= 57) return 'bruine';
+    if (c <= 67 || (c >= 80 && c <= 82)) return 'pluie';
+    if (c <= 77 || c === 85 || c === 86) return 'neige';
+    return 'orage';
+  }
+  const PERIODS = [['matin', 6, 12], ['après-midi', 12, 18], ['soir', 18, 24]];
+  const avg = a => a.reduce((s, x) => s + x, 0) / a.length;
+  const mode = a => { const m = {}; let best = a[0], n = 0; for (const x of a){ m[x] = (m[x] || 0) + 1; if (m[x] > n || (m[x] === n && x > best)){ n = m[x]; best = x; } } return best; };
+
+  function day(d, i){
+    const date = d.daily.time[i];
+    const hrs = d.hourly.time.map((t, k) => [t, k]).filter(([t]) => t.startsWith(date));
+    const at = h => hrs.filter(([t]) => { const H = +t.slice(11, 13); return H >= h[1] && H < h[2]; }).map(([, k]) => k);
+    const day6 = hrs.filter(([t]) => +t.slice(11, 13) >= 6).map(([, k]) => k);
+    return {
+      date,
+      mean: avg(day6.map(k => d.hourly.temperature_2m[k])),
+      min: d.daily.temperature_2m_min[i], max: d.daily.temperature_2m_max[i], code: d.daily.weather_code[i],
+      periods: PERIODS.map(p => { const ks = at(p); return { name: p[0],
+        t: avg(ks.map(k => d.hourly.temperature_2m[k])), code: mode(ks.map(k => d.hourly.weather_code[k])) }; })
+    };
+  }
+
+  const conv = c => S.unit === 'f' ? c * 9 / 5 + 32 : c;
+  const T = c => Math.round(conv(c)) + '°';
+  const D = c => { const v = Math.round(S.unit === 'f' ? c * 9 / 5 : c); return v === 0 ? '=' : (v > 0 ? '+' : '−') + Math.abs(v) + '°'; };
+  const fdate = (iso, o) => new Date(iso + 'T12:00').toLocaleDateString('fr-FR', o).replace(/\./g, '');
+
+  // ------------------------------------------------------------------ vues
+  async function compare(targetIdx, refIdx){
+    const d = await ensureData();
+    const a = day(d, targetIdx), b = day(d, refIdx);
+    const delta = a.mean - b.mean;
+    const v = Math.abs(delta) < 1 ? 'same' : delta < 0 ? 'cold' : 'warm';
+    const tomorrow = targetIdx === 2;
+    const intro = tomorrow ? 'La météo de demain sera' : "La météo d'aujourd'hui est";
+    const outro = tomorrow ? "qu'aujourd'hui." : "qu'hier.";
+    const word = { cold: 'PLUS FROID ↓', warm: 'PLUS CHAUD ↑', same: 'PAREIL =' }[v];
+
+    br();
+    ln([`*${S.place.name}${S.place.country ? ', ' + S.place.country : ''}*`, 'u']);
+    ln([fdate(a.date, { weekday: 'long', day: 'numeric', month: 'long' }) + ' · ' + label(a.code), 'dim']);
+    br(); await sleep(80);
+    ln(intro); await sleep(120);
+    const vd = document.createElement('span'); vd.className = 'verdict' + (v === 'same' ? ' same' : ''); vd.textContent = word;
+    ln(vd); await sleep(120);
+    ln(v === 'same' ? (tomorrow ? "qu'aujourd'hui, à peu de chose près." : "qu'hier, à peu de chose près.") : outro,
+       ['   (' + D(delta) + ' en moyenne)', 'dim']);
+    br();
+    ln(['──────────', 'dim']);
+    br();
+    const ra = tomorrow ? 'dem.' : 'auj.', rb = tomorrow ? 'auj.' : 'hier';
+    ln([' '.repeat(13) + ra.padStart(5) + rb.padStart(6) + 'Δ'.padStart(6), 'dim']);
+    for (let k = 0; k < PERIODS.length; k++){
+      const p = a.periods[k], q = b.periods[k];
+      ln(p.name.padEnd(11), [glyph(p.code), 'hi'], ' ', [T(p.t).padStart(5), 'hi'],
+         [T(q.t).padStart(6), 'dim'], D(p.t - q.t).padStart(6));
+      await sleep(40);
+    }
+    br();
+    ln(['min ', 'dim'], T(a.min), ['  max ', 'dim'], T(a.max), ['   ' + rb + ' ' + T(b.min) + ' / ' + T(b.max), 'dim']);
+    br();
+  }
+
+  async function week(){
+    const d = await ensureData();
+    const idx = d.daily.time.map((_, i) => i).filter(i => i >= 1);
+    const lo = Math.min(...idx.map(i => d.daily.temperature_2m_min[i])), hi = Math.max(...idx.map(i => d.daily.temperature_2m_max[i]));
+    const W = 14, pos = t => Math.round((t - lo) / Math.max(1, hi - lo) * (W - 1));
+    br();
+    ln([`*${S.place.name}*`, 'u'], ['  · 7 jours', 'dim']);
+    br();
+    for (const i of idx){
+      const a = pos(d.daily.temperature_2m_min[i]), b = pos(d.daily.temperature_2m_max[i]);
+      const name = i === 1 ? 'auj.' : fdate(d.daily.time[i], { weekday: 'short' });
+      ln(name.padEnd(5), [fdate(d.daily.time[i], { day: '2-digit' }) + ' ', 'dim'], [glyph(d.daily.weather_code[i]), 'hi'],
+         T(d.daily.temperature_2m_min[i]).padStart(5) + ' ',
+         ['·'.repeat(a), 'bar-empty'], ['█'.repeat(b - a + 1), 'bar-fill'], ['·'.repeat(W - 1 - b), 'bar-empty'],
+         [' ' + T(d.daily.temperature_2m_max[i]), 'hi']);
+      await sleep(35);
+    }
+    br();
+  }
+
+  async function setPlace(p){
+    S.place = p; S.data = null; store.set('place', p); setPath();
+    ln(['lieu          ', 'dim'], [p.name + (p.country ? ', ' + p.country : ''), 'hi']);
+  }
+  async function here(){
+    const c = await progress('position', geoloc());
+    const lat = +c.latitude.toFixed(3), lon = +c.longitude.toFixed(3);
+    const n = await reverse(lat, lon);
+    await setPlace({ ...n, lat, lon });
+  }
+
+  // ------------------------------------------------------------------ commandes
+  const HELP = [
+    ['hier',         "aujourd'hui comparé à hier"],
+    ['demain',       "demain comparé à aujourd'hui"],
+    ['semaine',      '7 jours en un coup d’œil'],
+    ['ville <nom>',  'changer de ville (alias : cd)'],
+    ['ici',          'utiliser ma position'],
+    ['unite c|f',    'degrés Celsius ou Fahrenheit'],
+    ['cls',          "effacer l'écran (Ctrl+L)"],
+    ['dir',          'lister les commandes'],
+  ];
+  const CMDS = {
+    async hier(){ await compare(1, 0); },
+    async demain(){ await compare(2, 1); },
+    async semaine(){ await week(); },
+    async ville(arg){
+      if (!arg) return ln(['usage : ville <nom>   ex. ville Lyon', 'dim']);
+      if (arg === '..' || arg === '\\') return ln(['Il fait beau partout ailleurs aussi.', 'dim']);
+      await setPlace(await progress('recherche', geocode(arg)));
+      await compare(1, 0);
+    },
+    async ici(){ await here(); await compare(1, 0); },
+    async unite(arg){
+      S.unit = arg === 'f' || arg === 'c' ? arg : (S.unit === 'c' ? 'f' : 'c'); store.set('unit', S.unit);
+      ln(['unité         ', 'dim'], [S.unit === 'c' ? '°C' : '°F', 'hi']);
+    },
+    async aide(){
+      br(); ln(['meteo.exe', 'hi b'], ['  — plus chaud ou plus froid qu’hier ?', 'dim']); br();
+      for (const [c, d] of HELP){ ln('  ' , [c.padEnd(14), 'hi'], [d, 'dim']); await sleep(15); }
+      br(); ln(['↑ ↓ historique · Tab complète', 'dim']); br();
+    },
+    async dir(){
+      const now = new Date(), dt = now.toLocaleDateString('fr-FR') + '  ' + now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+      br(); ln(' Répertoire de C:\\meteo'); br();
+      for (const [c] of HELP){ ln(dt + '    ', ['<CMD>', 'dim'], '    ' + c.split(' ')[0]); await sleep(15); }
+      ln(['               ' + HELP.length + ' fichier(s)   0 nuage(s) inutile(s)', 'dim']); br();
+    },
+    async cls(){ out.textContent = ''; },
+    async exit(){ ln(['Impossible de fermer la météo : elle est dehors.', 'dim']); },
+    async color(){ ln(['Ce terminal ne connaît que le noir, le gris et le blanc.', 'dim']); },
+    async sudo(){ ln(['Accès refusé. Le soleil ne prend pas d’ordres.', 'dim']); },
+    async ver(){ ln('meteo.exe [version 1.0.2026]'); },
+    async whoami(){ ln(S.place ? 'quelqu’un à ' + S.place.name + ' qui se demande s’il faut un pull' : 'quelqu’un qui se demande s’il faut un pull'); },
+  };
+  const ALIAS = { help: 'aide', '?': 'aide', 'aujourd\'hui': 'hier', auj: 'hier', today: 'hier', meteo: 'hier',
+                  tomorrow: 'demain', week: 'semaine', '7': 'semaine', cd: 'ville', city: 'ville', clear: 'cls',
+                  ls: 'dir', unit: 'unite', unité: 'unite', here: 'ici', quit: 'exit', '°c/°f': 'unite' };
+
+  async function run(raw){
+    const [w, ...rest] = raw.split(/\s+/);
+    let name = w.toLowerCase(); name = ALIAS[name] || name;
+    const fn = CMDS[name];
+    if (!fn){
+      ln([`${w} : le terme « ${w} » n'est pas reconnu comme nom de commande.`, 'hi']);
+      ln(['Tape  aide  pour voir ce que je sais faire.', 'dim']);
+      return;
+    }
+    lock(true);
+    try{ await fn(rest.join(' ').trim()); }
+    catch(e){ err(e.message === 'Failed to fetch' ? 'pas de connexion au serveur météo' : e.message); }
+    finally{ lock(false); }
+  }
+
+  // ------------------------------------------------------------------ démarrage
+  async function boot(){
+    setPath(); lock(true);
+    ln(['meteo.exe', 'hi b'], ['  [version 1.0.2026]', 'dim']);
+    ln(['Plus chaud ou plus froid qu’hier. Rien de plus.', 'dim']);
+    br();
+    lock(false);
+    if (!S.place){
+      // première visite : on tente la position, sinon Paris
+      input.value = ''; await auto('ici');
+      await new Promise(r => { const t = setInterval(() => { if (!S.busy){ clearInterval(t); r(); } }, 50); });
+      if (!S.place){ ln(['On part sur Paris. Tape  ville <nom>  pour changer.', 'dim']); await auto('ville Paris'); }
+    } else {
+      await auto('hier');
+    }
+  }
+  boot();
+})();
+</script>
+</body>
+</html>
