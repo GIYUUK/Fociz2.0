@@ -18,16 +18,17 @@
     --bg:#0c0c0c;        /* fond console */
     --chrome:#1c1c1c;    /* barre d'onglets */
     --tab:#0c0c0c;
-    --line:#2b2b2b;
-    --dim:#6e6e6e;       /* gris foncé */
-    --fg:#cccccc;        /* gris clair */
-    --hi:#f2f2f2;        /* blanc */
+    --line:#262626;
+    --dim:#8a8a8a;       /* gris */
+    --fg:#d6d6d6;        /* gris clair */
+    --hi:#ffffff;        /* blanc */
     --mono:"Cascadia Mono","Cascadia Code",Consolas,"Lucida Console",ui-monospace,Menlo,monospace;
     --ui:"Segoe UI Variable","Segoe UI",system-ui,-apple-system,sans-serif;
   }
   *{box-sizing:border-box}
   html,body{height:100%;margin:0;background:var(--bg);color:var(--fg)}
-  body{font:15px/1.55 var(--mono);-webkit-font-smoothing:antialiased;overflow:hidden}
+  body{font:15px/1.6 var(--mono);-webkit-font-smoothing:antialiased;text-rendering:geometricPrecision;
+       font-variant-numeric:tabular-nums;font-feature-settings:'calt' 0;overflow:hidden}
   ::selection{background:var(--hi);color:var(--bg)}
 
   .win{display:flex;flex-direction:column;height:100dvh;max-width:960px;margin:0 auto;
@@ -43,7 +44,7 @@
   .tab .ttl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .tab .x{color:var(--dim);padding:2px 4px;border-radius:4px}
   .bar button{all:unset;cursor:pointer}
-  .bar .newtab{height:34px;display:grid;place-items:center;padding:0 10px;color:var(--fg);font-size:16px}
+  .bar .newtab{height:34px;display:flex;align-items:center;padding:0 10px;color:var(--fg);font-size:16px}
   .bar .newtab span{font-size:10px;margin-left:6px;opacity:.7}
   .bar .grow{flex:1;align-self:stretch}
   .ctl{display:flex;align-self:stretch}
@@ -61,11 +62,28 @@
   .b{font-weight:700}
   .u{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--dim)}
   .inv{background:var(--hi);color:var(--bg)}
-  .verdict{display:inline-block;margin:6px 0 4px;padding:2px 10px;font-size:clamp(26px,8vw,44px);
-           line-height:1.15;font-weight:700;letter-spacing:.02em;background:var(--hi);color:var(--bg)}
-  .verdict.same{background:transparent;color:var(--hi);outline:2px solid var(--hi);outline-offset:-2px}
+  .verdict{display:inline-block;margin:6px 0 4px;padding:2px 10px;font-size:clamp(28px,8.5vw,46px);
+           line-height:1.1;font-weight:700;letter-spacing:0;background:var(--hi);color:var(--bg)}
+  .verdict.same{background:transparent;color:var(--hi);box-shadow:inset 0 0 0 2px var(--hi)}
   .bar-fill{color:var(--hi)}
-  .bar-empty{color:#3a3a3a}
+  .bar-empty{color:#333}
+
+  /* tableaux alignés sur une grille (indépendant de la police) */
+  .row{display:grid;align-items:center;column-gap:1ch;min-height:1.6em}
+  .row .r{text-align:right}
+  .cmp{grid-template-columns:11ch 1.2em 5ch 5ch 5ch}
+  .cmp.head{font-size:.85em;letter-spacing:.04em;text-transform:uppercase}
+  .cmp{width:max-content;max-width:100%}
+  .cmp.foot{margin-top:.4em;padding-top:.4em;border-top:1px solid var(--line)}
+  .wk{grid-template-columns:4ch 2ch 1.2em 4ch minmax(6ch,18ch) 4ch}
+  .track{position:relative;display:block;height:2px;background:#2e2e2e}
+  .track i{position:absolute;top:-1px;height:4px;background:var(--hi)}
+  .prog{display:inline-block;width:16ch;vertical-align:middle;margin-right:1ch}
+  .rule{width:min(100%,34ch);height:1px;background:var(--line);margin:.8em 0}
+  .ic{display:inline-flex;width:1.2em;height:1.2em}
+  .ic svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.15;stroke-linecap:round;stroke-linejoin:round}
+  .ic .fillbg{fill:var(--bg)}
+  .ic .dot{stroke-width:1.7}
 
   .prompt{display:flex;white-space:pre;position:relative}
   .prompt .path{color:var(--fg)}
@@ -86,7 +104,7 @@
   .keys button:active{background:var(--hi);color:var(--bg)}
 
   @media (max-width:560px){
-    body{font-size:13.5px}
+    body{font-size:14px}
     .ctl{display:none}
     .term{padding:12px 12px 20px}
     .win{border:0}
@@ -185,10 +203,12 @@
 
   // tape une commande "à la main" puis l'exécute
   async function auto(cmd){
-    if (S.busy) return;
+    if (S.busy || S.typing) return;
+    S.typing = true;
     input.value = '';
     for (const ch of cmd){ input.value += ch; renderTyped(); await sleep(28 + Math.random() * 40); }
     await sleep(120);
+    S.typing = false;
     submit();
   }
   function submit(){
@@ -200,7 +220,7 @@
   }
 
   input.addEventListener('keydown', e => {
-    if (e.key === 'Enter'){ e.preventDefault(); if (!S.busy) submit(); }
+    if (e.key === 'Enter'){ e.preventDefault(); if (!S.busy && !S.typing) submit(); }
     else if (e.key === 'ArrowUp' || e.key === 'ArrowDown'){
       e.preventDefault();
       S.hi = Math.max(-1, Math.min(S.hist.length - 1, S.hi + (e.key === 'ArrowUp' ? 1 : -1)));
@@ -231,20 +251,17 @@
     const bar = document.createElement('span'); row.append(bar);
     let p = 0, done = false, res, fail;
     promise.then(v => { done = true; res = v; }, e => { done = true; fail = e; });
-    const W = 16;
-    const draw = () => {
-      const n = Math.round(p / 100 * W);
-      bar.innerHTML = '';
-      const f = document.createElement('span'); f.className = 'bar-fill'; f.textContent = '█'.repeat(n);
-      const e = document.createElement('span'); e.className = 'bar-empty'; e.textContent = '░'.repeat(W - n);
-      bar.append('[', f, e, '] ' + String(Math.round(p)).padStart(3) + '%');
-    };
+    const track = document.createElement('span'); track.className = 'track prog';
+    const fill = document.createElement('i'); fill.style.left = '0'; track.append(fill);
+    const num = document.createElement('span'); num.className = 'dim';
+    bar.append(track, num);
+    const draw = () => { fill.style.width = p + '%'; num.textContent = String(Math.round(p)).padStart(4) + '%'; };
     while (!done || p < 100){
       p = done ? Math.min(100, p + 25) : Math.min(92, p + Math.max(1, (92 - p) * 0.12));
       draw(); await sleep(45);
       if (reduce && done) break;
     }
-    if (fail){ bar.append('  ', Object.assign(document.createElement('span'), { className: 'hi', textContent: 'ÉCHEC' })); throw fail; }
+    if (fail){ num.append('  ', Object.assign(document.createElement('span'), { className: 'hi', textContent: 'ÉCHEC' })); throw fail; }
     p = 100; draw();
     return res;
   }
@@ -285,17 +302,43 @@
   }
 
   // ------------------------------------------------------------------ calculs
-  // codes WMO → pictogramme texte (U+FE0E = forcer le rendu texte, pas emoji)
-  function glyph(c){
-    if (c === 0) return '☼';
-    if (c <= 2) return '◐';
-    if (c === 3) return '☁\uFE0E';
-    if (c <= 48) return '≡';
-    if (c <= 57) return '∴';
-    if (c <= 67 || (c >= 80 && c <= 82)) return '☂\uFE0E';
-    if (c <= 77 || c === 85 || c === 86) return '❄\uFE0E';
-    return 'ϟ';
+  // codes WMO → pictogramme vectoriel au trait (net à toutes les tailles)
+  const CLOUD = '<path class="fillbg" d="M4.6 10.5h6.9a2.4 2.4 0 0 0 .2-4.8A3.4 3.4 0 0 0 5.2 5a2.75 2.75 0 0 0-.6 5.5z"/>';
+  const ICONS = {
+    sun: '<circle cx="8" cy="8" r="2.8"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/>',
+    partly: '<circle cx="6" cy="6" r="2"/><path d="M6 1.6v1M1.6 6h1M2.9 2.9l.7.7M9.1 2.9l-.7.7M2.9 9.1l.7-.7"/><g transform="translate(1.6 2.4)">' + CLOUD + '</g>',
+    cloud: '<g transform="translate(0 1.4)">' + CLOUD + '</g>',
+    fog: '<path d="M2.5 5.5h11M1.5 8.5h13M3.5 11.5h9"/>',
+    drizzle: CLOUD + '<path d="M6 12.8v1M8 13.6v1M10 12.8v1"/>',
+    rain: CLOUD + '<path d="M6.2 12.4l-.9 2M8.7 12.4l-.9 2M11.2 12.4l-.9 2"/>',
+    snow: CLOUD + '<path class="dot" d="M5.6 13v.01M8 14.4v.01M10.4 13v.01M8 12.2v.01"/>',
+    storm: CLOUD + '<path d="M8.6 11.2l-1.5 2.2h2l-1.5 2.2"/>',
+  };
+  function kind(c){
+    if (c === 0) return 'sun';
+    if (c <= 2) return 'partly';
+    if (c === 3) return 'cloud';
+    if (c <= 48) return 'fog';
+    if (c <= 57) return 'drizzle';
+    if (c <= 67 || (c >= 80 && c <= 82)) return 'rain';
+    if (c <= 77 || c === 85 || c === 86) return 'snow';
+    return 'storm';
   }
+  function glyph(c){
+    const s = document.createElement('span'); s.className = 'ic';
+    s.innerHTML = `<svg viewBox="0 0 16 16" aria-label="${label(c)}" role="img">${ICONS[kind(c)]}</svg>`;
+    return s;
+  }
+  // une ligne en grille : cells = [[contenu, classe], ...]
+  function row(cls, cells){
+    const d = document.createElement('div'); d.className = 'row ' + cls;
+    for (const [v, c] of cells){
+      const s = document.createElement('span'); if (c) s.className = c;
+      v instanceof Node ? s.append(v) : (s.textContent = v); d.append(s);
+    }
+    out.append(d); scroll(); return d;
+  }
+  const rule = () => { const d = document.createElement('div'); d.className = 'rule'; out.append(d); };
   function label(c){
     if (c === 0) return 'dégagé';
     if (c <= 2) return 'éclaircies';
@@ -341,7 +384,7 @@
     const word = { cold: 'PLUS FROID ↓', warm: 'PLUS CHAUD ↑', same: 'PAREIL =' }[v];
 
     br();
-    ln([`*${S.place.name}${S.place.country ? ', ' + S.place.country : ''}*`, 'u']);
+    ln([S.place.name, 'hi b'], [S.place.country ? '  ' + S.place.country : '', 'dim']);
     ln([fdate(a.date, { weekday: 'long', day: 'numeric', month: 'long' }) + ' · ' + label(a.code), 'dim']);
     br(); await sleep(80);
     ln(intro); await sleep(120);
@@ -349,19 +392,16 @@
     ln(vd); await sleep(120);
     ln(v === 'same' ? (tomorrow ? "qu'aujourd'hui, à peu de chose près." : "qu'hier, à peu de chose près.") : outro,
        ['   (' + D(delta) + ' en moyenne)', 'dim']);
-    br();
-    ln(['──────────', 'dim']);
-    br();
+    rule();
     const ra = tomorrow ? 'dem.' : 'auj.', rb = tomorrow ? 'auj.' : 'hier';
-    ln([' '.repeat(13) + ra.padStart(5) + rb.padStart(6) + 'Δ'.padStart(6), 'dim']);
+    row('cmp head dim', [['', ''], ['', ''], [ra, 'r'], [rb, 'r'], ['Δ', 'r']]);
     for (let k = 0; k < PERIODS.length; k++){
       const p = a.periods[k], q = b.periods[k];
-      ln(p.name.padEnd(11), [glyph(p.code), 'hi'], ' ', [T(p.t).padStart(5), 'hi'],
-         [T(q.t).padStart(6), 'dim'], D(p.t - q.t).padStart(6));
+      row('cmp', [[p.name, ''], [glyph(p.code), 'hi'], [T(p.t), 'r hi'], [T(q.t), 'r dim'], [D(p.t - q.t), 'r']]);
       await sleep(40);
     }
-    br();
-    ln(['min ', 'dim'], T(a.min), ['  max ', 'dim'], T(a.max), ['   ' + rb + ' ' + T(b.min) + ' / ' + T(b.max), 'dim']);
+    row('cmp foot', [['min', 'dim'], ['', ''], [T(a.min), 'r hi'], [T(b.min), 'r dim'], [D(a.min - b.min), 'r']]);
+    row('cmp', [['max', 'dim'], ['', ''], [T(a.max), 'r hi'], [T(b.max), 'r dim'], [D(a.max - b.max), 'r']]);
     br();
   }
 
@@ -369,17 +409,19 @@
     const d = await ensureData();
     const idx = d.daily.time.map((_, i) => i).filter(i => i >= 1);
     const lo = Math.min(...idx.map(i => d.daily.temperature_2m_min[i])), hi = Math.max(...idx.map(i => d.daily.temperature_2m_max[i]));
-    const W = 14, pos = t => Math.round((t - lo) / Math.max(1, hi - lo) * (W - 1));
+    const pct = t => (t - lo) / Math.max(1, hi - lo) * 100;
     br();
-    ln([`*${S.place.name}*`, 'u'], ['  · 7 jours', 'dim']);
-    br();
+    ln([S.place.name, 'hi b'], ['  · 7 jours', 'dim']);
+    rule();
     for (const i of idx){
-      const a = pos(d.daily.temperature_2m_min[i]), b = pos(d.daily.temperature_2m_max[i]);
+      const mn = d.daily.temperature_2m_min[i], mx = d.daily.temperature_2m_max[i];
       const name = i === 1 ? 'auj.' : fdate(d.daily.time[i], { weekday: 'short' });
-      ln(name.padEnd(5), [fdate(d.daily.time[i], { day: '2-digit' }) + ' ', 'dim'], [glyph(d.daily.weather_code[i]), 'hi'],
-         T(d.daily.temperature_2m_min[i]).padStart(5) + ' ',
-         ['·'.repeat(a), 'bar-empty'], ['█'.repeat(b - a + 1), 'bar-fill'], ['·'.repeat(W - 1 - b), 'bar-empty'],
-         [' ' + T(d.daily.temperature_2m_max[i]), 'hi']);
+      const track = document.createElement('span'); track.className = 'track';
+      const fill = document.createElement('i');
+      fill.style.left = pct(mn) + '%'; fill.style.width = Math.max(3, pct(mx) - pct(mn)) + '%';
+      track.append(fill);
+      row('wk', [[name, i === 1 ? 'hi' : ''], [fdate(d.daily.time[i], { day: '2-digit' }), 'dim'],
+                 [glyph(d.daily.weather_code[i]), 'hi'], [T(mn), 'r dim'], [track, ''], [T(mx), 'hi']]);
       await sleep(35);
     }
     br();
